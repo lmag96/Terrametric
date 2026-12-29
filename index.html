@@ -19,7 +19,24 @@ $("#reset").onclick=()=>{offset=[0,0];draw()};$("#swap").onclick=()=>{let v=a.va
 async function init(){
   try{
     $("#status").textContent="LOADING MAP GEOGRAPHY…";
-    const topology=await d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json");
+    let topology=null,topologyError=null;
+    const topologySources=[
+      "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json",
+      "https://unpkg.com/world-atlas@2.0.2/countries-110m.json",
+      "https://raw.githubusercontent.com/topojson/world-atlas/master/countries-110m.json"
+    ];
+    for(const source of topologySources){
+      try{
+        $("#status").textContent="LOADING WORLD GEOGRAPHY…";
+        topology=await Promise.race([
+          d3.json(source),
+          new Promise((_,reject)=>setTimeout(()=>reject(new Error("Map source timed out: "+source)),12000))
+        ]);
+        if(topology?.objects?.countries)break;
+        throw new Error("Invalid geography data from "+source);
+      }catch(error){topologyError=error;topology=null;console.warn("Map source unavailable; trying fallback:",source,error)}
+    }
+    if(!topology?.objects?.countries)throw topologyError||new Error("No map data source responded.");
     features=topojson.feature(topology,topology.objects.countries).features;
     features.forEach(f=>{
       f.properties.name=f.properties.name||"Country "+f.id;
