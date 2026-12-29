@@ -16,5 +16,44 @@ function name(f){return f.properties.name||"Unknown"}function stats(){let x=area
 function draw(){world.selectAll("*").remove();moving.selectAll("*").remove();labels.selectAll("*").remove();world.selectAll("path").data(features).join("path").attr("class",d=>"country"+(d===targetFeature?" target":"")).attr("d",path).on("click",(e,d)=>{b.value=name(d);set()});if(targetFeature)labels.append("text").attr("class","maplabel").attr("x",path.centroid(targetFeature)[0]).attr("y",path.centroid(targetFeature)[1]).attr("text-anchor","middle").text(name(targetFeature).toUpperCase());if(overlayFeature){let p=moving.append("path").datum(overlayFeature).attr("class","country overlay").attr("d",path).attr("transform","translate("+offset[0]+","+offset[1]+")");p.call(d3.drag().on("start",function(){this.dataset.x=offset[0];this.dataset.y=offset[1]}).on("drag",function(e){offset=[+this.dataset.x+e.dx,+this.dataset.y+e.dy];d3.select(this).attr("transform","translate("+offset[0]+","+offset[1]+")"}));labels.append("text").attr("class","maplabel").attr("x",path.centroid(overlayFeature)[0]+offset[0]).attr("y",path.centroid(overlayFeature)[1]+offset[1]).attr("text-anchor","middle").text(name(overlayFeature).toUpperCase())}}
 function set(){overlayFeature=byName[a.value];targetFeature=byName[b.value];offset=[0,0];draw();stats();history.replaceState(null,"","?overlay="+encodeURIComponent(a.value)+"&target="+encodeURIComponent(b.value))}
 $("#reset").onclick=()=>{offset=[0,0];draw()};$("#swap").onclick=()=>{let v=a.value;a.value=b.value;b.value=v;set()};$("#share").onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$("#share").textContent="✓ Link copied";setTimeout(()=>$("#share").textContent="↗ Share comparison",1800)}catch(e){prompt("Copy comparison link:",location.href)}};
-async function init(){try{let r=await Promise.all([d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"),d3.tsv("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.tsv"),fetch("https://restcountries.com/v3.1/all?fields=name,area").then(x=>x.json())]);let names=new Map(r[1].map(x=>[x.id,x.name]));features=topojson.feature(r[0],r[0].objects.countries).features;features.forEach(f=>{f.properties.name=names.get(String(f.id))||"Unknown";byName[name(f)]=f});r[2].forEach(c=>{if(c.area)areas[c.name.common]=c.area});let options=features.map(name).sort();[a,b].forEach(s=>s.innerHTML=options.map(n=>"<option>"+n+"</option>").join(""));let q=new URLSearchParams(location.search),x=q.get("overlay")||"Cuba",y=q.get("target")||"Honduras";a.value=byName[x]?x:"Cuba";b.value=byName[y]?y:"Honduras";projection=d3.geoEqualEarth().fitExtent([[18,18],[982,502]],{type:"Sphere"});path=d3.geoPath(projection);set();$("#status").textContent="EQUAL EARTH PROJECTION · DRAG THE AMBER COUNTRY";a.onchange=b.onchange=set}catch(e){$("#status").textContent="Unable to load map data. Check your internet connection.";console.error(e)}}init();
+async function init(){
+  try{
+    $("#status").textContent="LOADING MAP GEOGRAPHY…";
+    const [topology,table]=await Promise.all([
+      d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"),
+      d3.tsv("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.tsv")
+    ]);
+    const names=new Map(table.map(row=>[String(row.id),row.name]));
+    features=topojson.feature(topology,topology.objects.countries).features;
+    features.forEach(f=>{
+      f.properties.name=names.get(String(f.id))||"Country "+f.id;
+      byName[name(f)]=f;
+    });
+    const options=features.map(name).sort((x,y)=>x.localeCompare(y));
+    [a,b].forEach(select=>{
+      select.innerHTML=options.map(n=>"<option value=\""+n.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;")+"\">"+n+"</option>").join("");
+    });
+    const params=new URLSearchParams(location.search);
+    const overlay=params.get("overlay")||"Cuba";
+    const target=params.get("target")||"Honduras";
+    a.value=byName[overlay]?overlay:(byName.Cuba?"Cuba":options[0]);
+    b.value=byName[target]?target:(byName.Honduras?"Honduras":options[1]);
+    projection=d3.geoEqualEarth().fitExtent([[18,18],[982,502]],{type:"Sphere"});
+    path=d3.geoPath(projection);
+    set();
+    $("#status").textContent="EQUAL EARTH PROJECTION · DRAG THE AMBER COUNTRY";
+    a.onchange=set;b.onchange=set;
+    fetch("https://restcountries.com/v3.1/all?fields=name,area")
+      .then(response=>{if(!response.ok)throw new Error("Country statistics unavailable");return response.json()})
+      .then(countries=>{
+        countries.forEach(country=>{if(country.area&&country.name?.common)areas[country.name.common]=country.area});
+        stats();
+      })
+      .catch(error=>{console.warn("Optional country area data unavailable:",error);$("#ratio").textContent="Map loaded · area statistics temporarily unavailable"});
+  }catch(error){
+    console.error("TerraMetric map initialization failed:",error);
+    $("#status").textContent="MAP DATA COULD NOT LOAD · CHECK CONNECTION AND RELOAD";
+  }
+}
+init();
 </script></body></html>
